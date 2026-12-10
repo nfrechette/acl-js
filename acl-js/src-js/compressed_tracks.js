@@ -56,29 +56,37 @@ export class CompressedTracks {
       throw new TypeError("'trackError' must be a TrackError")
     }
 
-    // uint32 buffer_size
-    // uint32 hash
-    // uint32 tag
-    const bufferHeader = new Uint32Array(this._array.buffer, 0, 3)
+    if (this._array.byteLength < 32) {
+      throw new Error('Unrecognized compressed buffer')
+    }
 
-    if (bufferHeader[2] == 0xac11ac11) {
-      // compressed_tracks is 8 bytes for raw buffer header, and 24 bytes for the tracks header
-      const compressedTracksHeaderSize = 2 + 6
-      const compressedTracksHeader = new Uint32Array(this._array.buffer, 0, compressedTracksHeaderSize)
+    // raw_buffer_header (8 bytes) + tracks_header (24 bytes):
+    //   0: uint32 size
+    //   4: uint32 hash
+    //   8: uint32 tag (0xac11ac11)
+    //  12: uint16 version
+    //  14: uint8 algorithm_type
+    //  15: uint8 track_type
+    //  16: uint32 num_tracks
+    //  20: uint32 num_samples
+    //  24: float32 sample_rate
+    //  28: uint32 misc_packed
+    const headerView = new DataView(this._array.buffer, this._array.byteOffset, 32)
 
-      this.version = compressedTracksHeader[3] & 0xFFFF
-      this.numTracks = compressedTracksHeader[4]
-      this.numSamplesPerTrack = compressedTracksHeader[5]
-      this.sampleRate = compressedTracksHeader[6]
+    if (headerView.getUint32(8, true) === 0xac11ac11) {
+      this.version = headerView.getUint16(12, true)
+      this.numTracks = headerView.getUint32(16, true)
+      this.numSamplesPerTrack = headerView.getUint32(20, true)
+      this.sampleRate = headerView.getFloat32(24, true)
 
-      const trackType = (compressedTracksHeader[3] >> 24) & 0xFF
-      if (trackType == 0) {
+      const trackType = headerView.getUint8(15)
+      if (trackType === 0) {
         // 1 float per track
         this.outputBufferSize = this.numTracks * 4
         this.sampleSize = 4
         this.sampleType = SampleType.Float
       }
-      else if (trackType == 12) {
+      else if (trackType === 12) {
         // QVV is 12 floats each
         this.outputBufferSize = this.numTracks * 12 * 4
         this.sampleSize = 12 * 4

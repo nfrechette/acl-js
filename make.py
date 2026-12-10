@@ -68,7 +68,7 @@ def do_build(install_dir, js_dir, args):
 		sys.exit(result)
 
 	emcc_version = subprocess.check_output('emcc --version | head -n 1', shell=True)
-	emcc_version = emcc_version.decode(sys.stdin.encoding)
+	emcc_version = emcc_version.decode('utf-8')
 	emcc_version = emcc_version.strip()
 
 	# Now that the WASM modules have been built, patch our JS files
@@ -106,8 +106,18 @@ def do_build(install_dir, js_dir, args):
 	with open(decoder_js, 'w') as f:
 		f.write(decoder_js_data)
 
-def do_tests(args):
-	print('No unit tests specific to this library yet, contributions welcome!')
+def do_tests(root_dir, args):
+	print('Running unit tests ...')
+	test_script = os.path.join(root_dir, 'tests', 'unit_tests.mjs')
+	node_cmd = ['node', '--test']
+	if args.tests_matching:
+		node_cmd.extend(['--test-name-pattern', args.tests_matching])
+	node_cmd.append(test_script)
+
+	result = subprocess.call(node_cmd)
+	if result != 0:
+		print('Unit tests failed!')
+		sys.exit(result)
 
 def do_pack(root_dir, js_dir, staging_dir, args):
 	print('Packaging NPM module ...')
@@ -175,7 +185,7 @@ if __name__ == "__main__":
 		do_build(install_dir, js_dir, args)
 
 	if args.unit_test:
-		do_tests(args)
+		do_tests(root_dir, args)
 
 	if args.pack:
 		do_pack(root_dir, js_dir, staging_dir, args)

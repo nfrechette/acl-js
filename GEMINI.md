@@ -25,7 +25,7 @@ Builds use `-Wall -Wextra -Wshadow -Werror`, `-fno-rtti`, `-fno-exceptions`, and
 
 ## Architecture & conventions
 
-- **Standalone WASM**: `acl-js/src-encoder-cpp` and `acl-js/src-decoder-cpp` each build a standalone `.wasm` file (`CMAKE_EXECUTABLE_SUFFIX .wasm`) with `ALLOW_MEMORY_GROWTH=1` and exported `_start`, `malloc`, and `free`. Do not rely on the Emscripten JS runtime.
+- **Standalone WASM**: `acl-js/src-encoder-cpp` and `acl-js/src-decoder-cpp` each build a standalone `.wasm` reactor file (`CMAKE_EXECUTABLE_SUFFIX .wasm`, `--no-entry`) with `ALLOW_MEMORY_GROWTH=1` and exported `_initialize`, `malloc`, and `free`. Do not rely on the Emscripten JS runtime.
 - **C ABI boundary**: `encoder.h` and `decoder.h` export `extern "C"` functions with `EMSCRIPTEN_KEEPALIVE` (`compress`, `decompress_tracks`, `decompress_track`). Negative return values indicate errors.
 - **Manual WASM heap management**: WASM cannot read JS heap memory. `Encoder` and `Decoder` allocate buffers on the WASM heap with `malloc`/`free` and copy data across the boundary. `WASMMemory` tracks heap growth through `emscripten_notify_memory_growth` and a generation counter.
 - **Two track types**: transform tracks (`QVV`, `acl::track_type8::vqvf`) and scalar float tracks (`Float`, `acl::track_type8::float1f`). `CompressedTracks` parses the ACL binary header directly in JavaScript.
