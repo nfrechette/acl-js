@@ -21,7 +21,7 @@ python3 make.py -unit_test           # run unit tests
 python3 make.py -pack                # build, stage the NPM package, and run npm pack
 ```
 
-Builds use `-Wall -Wextra -Wshadow -Werror`, `-fno-rtti`, `-fno-exceptions`, and C++11 (`CMAKE_CXX_STANDARD 11`) -- warnings break the build.
+Builds use `-Wall -Wextra -Wshadow -Werror`, `-fno-rtti`, `-fno-exceptions`, `-msimd128`, and C++11 (`CMAKE_CXX_STANDARD 11`) -- warnings break the build.
 
 ## Architecture & conventions
 
