@@ -4,3 +4,4 @@ build/
 staging/
 **/__pycache__/
 .vscode/
+*.glb
