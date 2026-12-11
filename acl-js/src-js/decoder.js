@@ -41,6 +41,12 @@ const importObject = {
       wasmState.heap = new Uint8Array(wasmState.instance.exports.memory.buffer)
       //console.log(`Decoder WASM heap resized to ${wasmState.heap.byteLength} bytes`)
     }
+  },
+  wasi_snapshot_preview1: {
+    fd_close: function() { return 0 },
+    fd_seek: function() { return 0 },
+    fd_write: function() { return 0 },
+    proc_exit: function() {}
   }
 }
 
@@ -76,7 +82,7 @@ export class Decoder {
           wasmState.instance = obj.instance
 
           // Run static initializers
-          wasmState.instance.exports._start()
+          wasmState.instance.exports._initialize()
           importObject.env.emscripten_notify_memory_growth(0)
 
           // Reserve memory to decompress single tracks, aligned to 16 bytes
@@ -99,8 +105,9 @@ export class Decoder {
       throw new Error('WASM module not ready')
     }
 
-    // Round to multiple of 16 bytes and add 16 bytes of padding
-    const bufferSizePadded = ((bufferSize + 15) & ~15) + 16
+    // Round to multiple of 16 bytes and add 16 bytes of padding for alignment
+    const bufferSizeAligned = (bufferSize + 15) & ~15
+    const bufferSizePadded = bufferSizeAligned + 16
     //console.log(`Allocating ${bufferSizePadded} bytes on WASM heap at ${bufferOffset}`)
 
     // Allocate and make sure we are aligned to 16 bytes
@@ -108,7 +115,7 @@ export class Decoder {
     const bufferOffsetAligned = (bufferOffset + 15) & ~15
 
     // Create our byte buffer and add metadata
-    const buffer = new Uint8Array(wasmState.heap.buffer, bufferOffsetAligned, bufferSizePadded)
+    const buffer = new Uint8Array(wasmState.heap.buffer, bufferOffsetAligned, bufferSizeAligned)
 
     return new WASMMemory(wasmState, buffer, bufferOffset)
   }
@@ -203,7 +210,7 @@ export class Decoder {
       throw new Error("'compressedTracks' must be bound")
     }
 
-    if (!Number.isInteger(trackIndex) || trackIndex < 0 || trackIndex >= this._numTracks) {
+    if (!Number.isInteger(trackIndex) || trackIndex < 0 || trackIndex >= compressedTracks.numTracks) {
       throw new RangeError(`Invalid track index: ${trackIndex}`);
     }
 

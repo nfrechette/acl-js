@@ -23,7 +23,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 import { wasmBinaryBlob } from './encoder.wasm.js'
-import { TrackArray } from "./track_array";
+import { TrackArray } from './track_array.js'
 import { CompressedTracks } from './compressed_tracks.js'
 import { TrackError } from './track_error.js';
 
@@ -38,6 +38,12 @@ const importObject = {
       wasmHeap = new Uint8Array(wasmInstance.exports.memory.buffer)
       //console.log(`Encoder WASM heap resized to ${wasmHeap.byteLength} bytes`)
     }
+  },
+  wasi_snapshot_preview1: {
+    fd_close: function() { return 0 },
+    fd_seek: function() { return 0 },
+    fd_write: function() { return 0 },
+    proc_exit: function() {}
   }
 }
 
@@ -69,7 +75,7 @@ export class Encoder {
           wasmInstance = obj.instance
 
           // Run static initializers
-          wasmInstance.exports._start()
+          wasmInstance.exports._initialize()
           importObject.env.emscripten_notify_memory_growth(0)
         })
     }
@@ -92,16 +98,16 @@ export class Encoder {
       throw new TypeError("'tracks' must be a valid TrackArray")
     }
 
-    // Add a bit of padding to account for our header, etc
+    // Add a bit of padding to account for our header and 8-byte alignment
     // We'll use the raw data buffer for our output as well
     const rawDataBufferSize = tracks._rawData.byteLength + (64 * 1024)
-    const metadataBufferSize = tracks._metadata.byteLength + 64
+    const metadataBufferSize = ((tracks._metadata.byteLength + 64) + 7) & ~7
 
     // Allocate a single buffer for efficiency
-    const totalBufferSize = rawDataBufferSize + metadataBufferSize
+    const totalBufferSize = rawDataBufferSize + metadataBufferSize + 8
     const buffer = wasmInstance.exports.malloc(totalBufferSize)
-    const metadataBuffer = buffer
-    const rawDataBuffer = buffer + metadataBufferSize   // Alignment is fine, both double arrays
+    const metadataBuffer = (buffer + 7) & ~7
+    const rawDataBuffer = metadataBuffer + metadataBufferSize   // 8-byte aligned, both double arrays
 
     //console.log(`Writing metadata to WASM heap offset ${metadataBuffer}, ${metadataBufferSize} bytes`)
     wasmHeap.set(new Uint8Array(tracks._metadata.buffer), metadataBuffer)

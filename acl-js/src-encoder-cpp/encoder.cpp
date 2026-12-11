@@ -101,7 +101,7 @@ static int compress_transforms(unsigned char* metadata, size_t metadata_size,
 
 	acl::ansi_allocator allocator;
 
-	acl::track_array_qvvf tracks(allocator, num_tracks);
+	acl::track_array_vqvf tracks(allocator, num_tracks);
 	for (uint32_t track_index = 0; track_index < num_tracks; ++track_index)
 	{
 		const qvv_track_description& js_desc = track_descriptions[track_index];
@@ -111,11 +111,8 @@ static int compress_transforms(unsigned char* metadata, size_t metadata_size,
 		desc.parent_index = js_desc.parent_index >= 0.0 ? static_cast<uint32_t>(js_desc.parent_index) : acl::k_invalid_track_index;
 		desc.precision = static_cast<float>(js_desc.precision);
 		desc.shell_distance = static_cast<float>(js_desc.shell_distance);
-		desc.constant_rotation_threshold_angle = static_cast<float>(js_desc.constant_rotation_threshold_angle);
-		desc.constant_translation_threshold = static_cast<float>(js_desc.constant_translation_threshold);
-		desc.constant_scale_threshold = static_cast<float>(js_desc.constant_scale_threshold);
 
-		acl::track_qvvf track = acl::track_qvvf::make_reserve(desc, allocator, num_samples_per_track, sample_rate);
+		acl::track_vqvf track = acl::track_vqvf::make_reserve(desc, allocator, num_samples_per_track, sample_rate);
 
 		const uint32_t transform_raw_data_offset = track_index * 10 * num_samples_per_track;
 		for (uint32_t sample_index = 0; sample_index < num_samples_per_track; ++sample_index)
@@ -126,16 +123,13 @@ static int compress_transforms(unsigned char* metadata, size_t metadata_size,
 			const rtm::vector4d translation = rtm::vector_load3(raw_data_ + sample_raw_data_offset + 4);
 			const rtm::vector4d scale = rtm::vector_load3(raw_data_ + sample_raw_data_offset + 7);
 
-			track[sample_index] = rtm::qvv_set(rtm::quat_normalize(rtm::quat_cast(rotation)), rtm::vector_cast(translation), rtm::vector_cast(scale));
+			track[sample_index] = rtm::vqv_set(rtm::quat_normalize(rtm::quat_cast(rotation)), rtm::vector_cast(translation), rtm::vector_cast(scale));
 		}
 
 		tracks[track_index] = std::move(track);
 	}
 
 	acl::compression_settings settings = acl::get_default_compression_settings();
-
-	acl::qvvf_transform_error_metric error_metric;
-	settings.error_metric = &error_metric;
 
 	acl::compressed_tracks* compressed_tracks = nullptr;
 	acl::output_stats stats;
@@ -158,7 +152,7 @@ static int compress_transforms(unsigned char* metadata, size_t metadata_size,
 		return -5;	// Failed to initialize our decompression context
 	}
 
-	const acl::track_error track_err = acl::calculate_compression_error(allocator, tracks, context, error_metric);
+	const acl::track_error track_err = acl::calculate_compression_error(allocator, tracks, context, settings);
 	const track_error err = { double(track_err.index), double(track_err.error), double(track_err.sample_time) };
 
 	// Copy our error stats into the metadata buffer, it is no longer needed

@@ -7,9 +7,9 @@
 
 # Animation Compression Library JavaScript Module
 
-This module uses the C++11 [Animation Compression Library](https://github.com/nfrechette/acl) compiled with `emscripten 1.39.11` into WebAssembly. This allows fast compression and decompression of animations with Javascript. Animations can also be compressed offline with ACL and played back efficiently in a web browser.
+This module uses the C++11 [Animation Compression Library](https://github.com/nfrechette/acl) compiled with `emscripten 6.0.11` into WebAssembly. This allows fast compression and decompression of animations with Javascript. Animations can also be compressed offline with ACL and played back efficiently in a web browser.
 
-The [glTF viewer](./tools/gltf_viewer) tool shows how this module can be used to both compress and decompress animations. You can see it live [here](https://nfrechette.github.io/acl_viewer/).
+The [glTF viewer](https://github.com/nfrechette/three-gltf-viewer/tree/nfrechette/experimental-acl) tool shows how this module can be used to both compress and decompress animations. You can see it live [here](https://nfrechette.github.io/acl_viewer/).
 
 ## Example compression usage
 

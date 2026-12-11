@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.2)
+cmake_minimum_required(VERSION 3.2...3.25)
 project(acl-js NONE)
 
 if(CMAKE_CONFIGURATION_TYPES)

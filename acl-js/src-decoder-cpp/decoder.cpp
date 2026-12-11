@@ -51,9 +51,9 @@ struct scalar_track_writer final : public acl::track_writer
 
 struct transform_track_writer final : public acl::track_writer
 {
-	rtm::qvvf* output;
+	rtm::vqvf* output;
 
-	transform_track_writer(rtm::qvvf* output_)
+	transform_track_writer(rtm::vqvf* output_)
 		: output(output_)
 	{
 	}
@@ -92,9 +92,9 @@ struct single_scalar_track_writer final : public acl::track_writer
 
 struct single_transform_track_writer final : public acl::track_writer
 {
-	rtm::qvvf* output;
+	rtm::vqvf* output;
 
-	single_transform_track_writer(rtm::qvvf* output_)
+	single_transform_track_writer(rtm::vqvf* output_)
 		: output(output_)
 	{
 	}
@@ -128,18 +128,18 @@ int decompress_tracks(const unsigned char* compressed_buffer, size_t compressed_
 		return -2;	// Compressed data is corrupted or invalid
 
 	const acl::track_type8 track_type = compressed_tracks->get_track_type();
-	if (track_type == acl::track_type8::qvvf)
+	if (track_type == acl::track_type8::vqvf)
 	{
 		// A transform clip
 		if (compressed_buffer_size < compressed_tracks->get_size())
 			return -1;	// Invalid compressed clip buffer
 
 		const uint32_t num_tracks = compressed_tracks->get_num_tracks();
-		const size_t expected_output_buffer_size = num_tracks * sizeof(rtm::qvvf);
+		const size_t expected_output_buffer_size = num_tracks * sizeof(rtm::vqvf);
 		if (output_buffer_size < expected_output_buffer_size)
 			return -3;	// Output buffer is too small
 
-		if (!acl::is_aligned_to(output_buffer, alignof(rtm::qvvf)))
+		if (!acl::is_aligned_to(output_buffer, alignof(rtm::vqvf)))
 			return -4;	// Output buffer isn't aligned properly
 
 		acl::decompression_context<acl::default_transform_decompression_settings> context;
@@ -149,7 +149,7 @@ int decompress_tracks(const unsigned char* compressed_buffer, size_t compressed_
 		const acl::sample_rounding_policy rounding_policy_ = static_cast<acl::sample_rounding_policy>(rounding_policy);
 		context.seek(sample_time, rounding_policy_);
 
-		rtm::qvvf* output_buffer_ = reinterpret_cast<rtm::qvvf*>(output_buffer);
+		rtm::vqvf* output_buffer_ = reinterpret_cast<rtm::vqvf*>(output_buffer);
 		transform_track_writer pose_writer(output_buffer_);
 		context.decompress_tracks(pose_writer);
 
@@ -199,16 +199,16 @@ int decompress_track(const unsigned char* compressed_buffer, size_t compressed_b
 		return -2;	// Compressed data is corrupted or invalid
 
 	const acl::track_type8 track_type = compressed_tracks->get_track_type();
-	if (track_type == acl::track_type8::qvvf)
+	if (track_type == acl::track_type8::vqvf)
 	{
 		// A transform clip
 		if (compressed_buffer_size < compressed_tracks->get_size())
 			return -1;	// Invalid compressed clip buffer
 
-		if (output_buffer_size < sizeof(rtm::qvvf))
+		if (output_buffer_size < sizeof(rtm::vqvf))
 			return -3;	// Output buffer is too small
 
-		if (!acl::is_aligned_to(output_buffer, alignof(rtm::qvvf)))
+		if (!acl::is_aligned_to(output_buffer, alignof(rtm::vqvf)))
 			return -4;	// Output buffer isn't aligned properly
 
 		const uint32_t num_tracks = compressed_tracks->get_num_tracks();
@@ -222,7 +222,7 @@ int decompress_track(const unsigned char* compressed_buffer, size_t compressed_b
 		const acl::sample_rounding_policy rounding_policy_ = static_cast<acl::sample_rounding_policy>(rounding_policy);
 		context.seek(sample_time, rounding_policy_);
 
-		rtm::qvvf* output_buffer_ = reinterpret_cast<rtm::qvvf*>(output_buffer);
+		rtm::vqvf* output_buffer_ = reinterpret_cast<rtm::vqvf*>(output_buffer);
 		single_transform_track_writer track_writer(output_buffer_);
 		context.decompress_track(static_cast<uint32_t>(track_index), track_writer);
 
