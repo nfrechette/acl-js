@@ -5,6 +5,7 @@
   "description": "Compress animated time series using the Animation Compression Library.",
   "type": "module",
   "main": "acl.js",
+  "exports": "./acl.js",
   "browser": "acl.js",
   "scripts": {
   },

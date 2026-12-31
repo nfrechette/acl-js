@@ -50,6 +50,7 @@ sample.setQVV(sampleValue)
 // We are ready to compress our raw data.
 // Note that the API is the same for scalar float tracks.
 const encoder = new ACL.Encoder()
+await encoder.isReady()
 const compressedTracks = encoder.compress(qvvTracks)
 ```
 
@@ -62,6 +63,7 @@ import * as ACL from '@nfrechette/acl'
 // That buffer must have been compressed with a compatible ACL version (JS or otherwise).
 const compressedTracks = ...
 const decoder = new ACL.Decoder()
+await decoder.isReady()
 
 // Bind the compressed buffer to the decoder WASM heap.
 // WASM can't read from the JS heap so we require manual memory management.
@@ -93,6 +95,16 @@ decoder.decompressTrack(compressedTracks, trackIndex, sampleTime, roundingPolicy
 compressedTracks.dispose() // only required if we actually bound it to a decoder
 decompressedTracks.dispose()
 ```
+
+## Using with Node.js
+
+This package is an ES module. You cannot load it with `require()`.
+
+- Set `"type": "module"` in your `package.json`, or use the `.mjs` extension for your script.
+- Use `import * as ACL from '@nfrechette/acl'` to import the module.
+- Wait for the WASM module before you call the encoder or decoder: call `await encoder.isReady()` or `await decoder.isReady()`.
+
+If you do not wait for `isReady()`, the encoder and decoder throw `Error: WASM module not ready`.
 
 ## How to contribute or build locally
 
