@@ -182,4 +182,74 @@ describe('acl-js', () => {
     compressed.dispose()
     decompressed.dispose()
   })
+
+  it('selects QVV components without a change to the output indices', () => {
+    // Cross a group of 16 tracks. Include default, constant and animated samples.
+    const tracks = new ACL.TrackArray(19, ACL.SampleType.QVV, 12, 30)
+    for (let i = 0; i < tracks.numTracks; ++i) {
+      const track = tracks.at(i)
+      for (let j = 0; j < tracks.numSamplesPerTrack; ++j) {
+        const t = i % 3 === 0 ? 0 : i % 3 === 1 ? 0.5 : j / 12
+        track.at(j).setQVV(new ACL.QVV(quatFromAxisAngle(0, 1, 0, t),
+          new ACL.Vec3(t, 2 * t, 0), new ACL.Vec3(1, 1, 1 + t)))
+      }
+    }
+
+    const clip = encoder.compress(tracks)
+    clip.bind(decoder)
+    const output = new ACL.DecompressedTracks(decoder)
+    const decode = mask => decoder.decompressTracks(clip, 0.15, ACL.RoundingPolicy.None, output, mask)
+    const full = decode().array.slice()
+    const dense = new Uint8Array(clip.numTracks + 1).subarray(1)
+    for (let i = 0; i < dense.length; ++i) dense[i] = i % 8
+    const sparse = new Uint8Array(clip.numTracks)
+    sparse[0] = ACL.TrackMask.All
+    sparse[7] = ACL.TrackMask.Rotation | ACL.TrackMask.Translation
+    sparse[17] = ACL.TrackMask.Scale
+
+    for (const mask of [dense, sparse]) {
+      output.array.fill(-10)
+      assert.equal(decode(mask), output)
+      for (let i = 0; i < mask.length; ++i) {
+        for (let component = 0; component < 3; ++component) {
+          const offset = i * 12 + component * 4
+          const count = component === 0 ? 4 : 3
+          const enabled = mask[i] & (1 << component)
+          for (let j = offset; j < offset + count; ++j) {
+            assert.equal(output.array[j], enabled ? full[j] : -10, `track ${i}, component ${component}`)
+          }
+        }
+      }
+    }
+    assert.deepEqual(decode().array, full)
+    output.dispose()
+    clip.dispose()
+  })
+
+  it('checks the mask and preserves values in a reused scalar buffer', () => {
+    const tracks = new ACL.TrackArray(3, ACL.SampleType.Float, 4, 30)
+    for (let i = 0; i < 3; ++i) {
+      for (let j = 0; j < 4; ++j) tracks.at(i).at(j).setFloat(10 + i + j)
+    }
+    const clip = encoder.compress(tracks)
+    clip.bind(decoder)
+    const output = new ACL.DecompressedTracks(decoder)
+    const decode = mask => decoder.decompressTracks(clip, 0, ACL.RoundingPolicy.None, output, mask)
+    assert.throws(() => decode([1, 1, 1]), TypeError)
+    assert.throws(() => decode(new Uint8Array(2)), RangeError)
+    assert.throws(() => decode(new Uint8Array(4)), RangeError)
+    assert.equal(output.byteLength, 0)
+
+    const mask = new Uint8Array([ACL.TrackMask.Float, ACL.TrackMask.None, ACL.TrackMask.Float])
+    assert.deepEqual([...decode(mask).array.slice(0, 3)], [10, 0, 12])
+    output.array.fill(-1)
+    mask.fill(0)
+    mask[1] = 1
+    assert.deepEqual([...decode(mask).array.slice(0, 3)], [-1, 11, -1])
+    mask.fill(0)
+    assert.deepEqual([...decode(mask).array.slice(0, 3)], [-1, 11, -1])
+    assert.deepEqual([...decode().array.slice(0, 3)], [10, 11, 12])
+    output.dispose()
+    clip.dispose()
+  })
 })

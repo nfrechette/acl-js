@@ -28,6 +28,9 @@ import { DecompressedTracks } from './decompressed_tracks.js'
 import { isRoundingPolicy } from './rounding_policy.js'
 import { WASMMemory } from './wasm_memory.js'
 
+// One byte per output track. The float and the rotation use the same bit.
+export const TrackMask = Object.freeze({ None: 0, Float: 1, Rotation: 1, Translation: 2, Scale: 4, All: 7 })
+
 const wasmState = {
   module: null,
   instance: null,
@@ -149,7 +152,8 @@ export class Decoder {
   // Decompress every track at the provided sampleTime with the specified roundingPolicy.
   // CompressedTracks must have been bound.
   // Decompressed samples will be written to the DecompressedTracks instance.
-  decompressTracks(compressedTracks, sampleTime, roundingPolicy, decompressedTracks) {
+  // An optional Uint8Array selects the components to write with the TrackMask bits.
+  decompressTracks(compressedTracks, sampleTime, roundingPolicy, decompressedTracks, mask = undefined) {
     if (!wasmState.module) {
       throw new Error('WASM module not ready')
     }
@@ -174,17 +178,35 @@ export class Decoder {
       throw new TypeError("'decompressedTracks' cannot be null and must be a DecompressedTracks instance")
     }
 
+    let maskBuffer = 0
+    if (mask !== undefined) {
+      if (!(mask instanceof Uint8Array)) {
+        throw new TypeError("'mask' must be a Uint8Array")
+      }
+      if (mask.length !== compressedTracks.numTracks) {
+        throw new RangeError("'mask' must have one byte per track")
+      }
+      // A new allocation can move the heap and detach a view into it.
+      if (mask.buffer === wasmState.heap.buffer) {
+        mask = new Uint8Array(mask)
+      }
+      maskBuffer = decompressedTracks._copyMask(mask)
+    }
+
     // Make sure we can store our result
     const outputBufferSize = compressedTracks.outputBufferSize
     if (decompressedTracks.byteLength < outputBufferSize) {
       decompressedTracks.resize(outputBufferSize)
+      if (mask !== undefined) decompressedTracks.array.fill(0)
     }
 
     const compressedTracksSize = compressedTracks._mem.byteLength
     const compressedTracksBuffer = compressedTracks._mem.byteOffset
     const outputBuffer = decompressedTracks._mem.byteOffset
 
-    const result = wasmState.instance.exports.decompress_tracks(compressedTracksBuffer, compressedTracksSize, sampleTime, roundingPolicy.value, outputBuffer, outputBufferSize)
+    const result = mask === undefined
+      ? wasmState.instance.exports.decompress_tracks(compressedTracksBuffer, compressedTracksSize, sampleTime, roundingPolicy.value, outputBuffer, outputBufferSize)
+      : wasmState.instance.exports.decompress_tracks_masked(compressedTracksBuffer, compressedTracksSize, sampleTime, roundingPolicy.value, outputBuffer, outputBufferSize, maskBuffer, mask.length)
     //console.log(`Decompression result: ${result}`)
     if (result != 0) {
       throw new Error(`Decompression failed: ${result}`)

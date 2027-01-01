@@ -29,12 +29,19 @@
 
 #include <cstdint>
 
+// These bits match TrackMask in decoder.js.
+constexpr uint8_t mask_rotation = 1;
+constexpr uint8_t mask_translation = 2;
+constexpr uint8_t mask_scale = 4;
+constexpr uint8_t mask_qvv = mask_rotation | mask_translation | mask_scale;
+constexpr uint8_t mask_float = 1;
+
 struct scalar_decompression_settings final : public acl::decompression_settings
 {
 	static constexpr bool is_track_type_supported(acl::track_type8 type) { return type == acl::track_type8::float1f; }
 };
 
-struct scalar_track_writer final : public acl::track_writer
+struct scalar_track_writer : public acl::track_writer
 {
 	float* output;
 
@@ -52,10 +59,27 @@ struct scalar_track_writer final : public acl::track_writer
 struct transform_track_writer final : public acl::track_writer
 {
 	rtm::vqvf* output;
+	const uint8_t* mask;
 
-	transform_track_writer(rtm::vqvf* output_)
+	transform_track_writer(rtm::vqvf* output_, const uint8_t* mask_)
 		: output(output_)
+		, mask(mask_)
 	{
+	}
+
+	RTM_FORCE_INLINE bool skip_track_rotation(uint32_t track_index) const
+	{
+		return mask != nullptr && (mask[track_index] & mask_rotation) == 0;
+	}
+
+	RTM_FORCE_INLINE bool skip_track_translation(uint32_t track_index) const
+	{
+		return mask != nullptr && (mask[track_index] & mask_translation) == 0;
+	}
+
+	RTM_FORCE_INLINE bool skip_track_scale(uint32_t track_index) const
+	{
+		return mask != nullptr && (mask[track_index] & mask_scale) == 0;
 	}
 
 	RTM_FORCE_INLINE void RTM_SIMD_CALL write_rotation(uint32_t track_index, rtm::quatf_arg0 rotation)
@@ -71,6 +95,22 @@ struct transform_track_writer final : public acl::track_writer
 	RTM_FORCE_INLINE void RTM_SIMD_CALL write_scale(uint32_t track_index, rtm::vector4f_arg0 scale)
 	{
 		output[track_index].scale = scale;
+	}
+};
+
+struct masked_scalar_track_writer final : public scalar_track_writer
+{
+	const uint8_t* mask;
+
+	masked_scalar_track_writer(float* output_, const uint8_t* mask_)
+		: scalar_track_writer(output_)
+		, mask(mask_)
+	{
+	}
+
+	RTM_FORCE_INLINE bool skip_track_float1(uint32_t track_index) const
+	{
+		return (mask[track_index] & mask_float) == 0;
 	}
 };
 
@@ -93,32 +133,59 @@ struct single_scalar_track_writer final : public acl::track_writer
 struct single_transform_track_writer final : public acl::track_writer
 {
 	rtm::vqvf* output;
+	uint8_t components;
 
-	single_transform_track_writer(rtm::vqvf* output_)
+	single_transform_track_writer(rtm::vqvf* output_, uint8_t components_ = mask_qvv)
 		: output(output_)
+		, components(components_)
 	{
 	}
 
 	RTM_FORCE_INLINE void RTM_SIMD_CALL write_rotation(uint32_t track_index, rtm::quatf_arg0 rotation)
 	{
 		(void)track_index;
-		output->rotation = rotation;
+		if ((components & mask_rotation) != 0)
+			output->rotation = rotation;
 	}
 
 	RTM_FORCE_INLINE void RTM_SIMD_CALL write_translation(uint32_t track_index, rtm::vector4f_arg0 translation)
 	{
 		(void)track_index;
-		output->translation = translation;
+		if ((components & mask_translation) != 0)
+			output->translation = translation;
 	}
 
 	RTM_FORCE_INLINE void RTM_SIMD_CALL write_scale(uint32_t track_index, rtm::vector4f_arg0 scale)
 	{
 		(void)track_index;
-		output->scale = scale;
+		if ((components & mask_scale) != 0)
+			output->scale = scale;
 	}
 };
 
+// A single-track seek scans the metadata of earlier tracks. Return capacity + 1
+// for a dense mask so the caller can use one pass through the clip instead.
+template<size_t capacity>
+static uint32_t collect_tracks(const uint8_t* mask, uint32_t num_tracks, uint8_t components, uint32_t (&indices)[capacity])
+{
+	uint32_t count = 0;
+	for (uint32_t i = 0; i < num_tracks; ++i)
+	{
+		if ((mask[i] & components) == 0)
+			continue;
+		if (count == capacity)
+			return count + 1;
+		indices[count++] = i;
+	}
+	return count;
+}
+
 int decompress_tracks(const unsigned char* compressed_buffer, size_t compressed_buffer_size, float sample_time, int rounding_policy, unsigned char* output_buffer, size_t output_buffer_size)
+{
+	return decompress_tracks_masked(compressed_buffer, compressed_buffer_size, sample_time, rounding_policy, output_buffer, output_buffer_size, nullptr, 0);
+}
+
+int decompress_tracks_masked(const unsigned char* compressed_buffer, size_t compressed_buffer_size, float sample_time, int rounding_policy, unsigned char* output_buffer, size_t output_buffer_size, const unsigned char* mask, size_t mask_size)
 {
 	if (compressed_buffer == nullptr)
 		return -1;	// Invalid argument
@@ -126,6 +193,9 @@ int decompress_tracks(const unsigned char* compressed_buffer, size_t compressed_
 	const acl::compressed_tracks* compressed_tracks = reinterpret_cast<const acl::compressed_tracks*>(compressed_buffer);
 	if (compressed_tracks->is_valid(false).any())
 		return -2;	// Compressed data is corrupted or invalid
+
+	if (mask_size != (mask == nullptr ? 0 : compressed_tracks->get_num_tracks()))
+		return -6;	// The mask needs one byte per track
 
 	const acl::track_type8 track_type = compressed_tracks->get_track_type();
 	if (track_type == acl::track_type8::vqvf)
@@ -150,7 +220,25 @@ int decompress_tracks(const unsigned char* compressed_buffer, size_t compressed_
 		context.seek(sample_time, rounding_policy_);
 
 		rtm::vqvf* output_buffer_ = reinterpret_cast<rtm::vqvf*>(output_buffer);
-		transform_track_writer pose_writer(output_buffer_);
+		if (mask != nullptr)
+		{
+			// Use at most eight seeks and no more than a quarter of the tracks.
+			constexpr uint32_t max_seeks = 8;
+			uint32_t indices[max_seeks];
+			const uint32_t count = collect_tracks(mask, num_tracks, mask_qvv, indices);
+			if (count <= max_seeks && count * 4 <= num_tracks)
+			{
+				for (uint32_t i = 0; i < count; ++i)
+				{
+					const uint32_t index = indices[i];
+					single_transform_track_writer writer(output_buffer_ + index, mask[index]);
+					context.decompress_track(index, writer);
+				}
+				return 0;
+			}
+		}
+
+		transform_track_writer pose_writer(output_buffer_, mask);
 		context.decompress_tracks(pose_writer);
 
 		return 0;
@@ -177,8 +265,26 @@ int decompress_tracks(const unsigned char* compressed_buffer, size_t compressed_
 		context.seek(sample_time, rounding_policy_);
 
 		float* output_buffer_ = reinterpret_cast<float*>(output_buffer);
-		scalar_track_writer track_writer(output_buffer_);
-		context.decompress_tracks(track_writer);
+		if (mask == nullptr)
+		{
+			scalar_track_writer track_writer(output_buffer_);
+			context.decompress_tracks(track_writer);
+		}
+		else
+		{
+			uint32_t indices[1];
+			const uint32_t count = collect_tracks(mask, num_tracks, mask_float, indices);
+			if (count == 1)
+			{
+				single_scalar_track_writer writer(output_buffer_ + indices[0]);
+				context.decompress_track(indices[0], writer);
+			}
+			else if (count > 1)
+			{
+				masked_scalar_track_writer track_writer(output_buffer_, mask);
+				context.decompress_tracks(track_writer);
+			}
+		}
 
 		return 0;
 	}

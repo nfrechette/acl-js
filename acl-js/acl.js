@@ -46,4 +46,4 @@ export { Encoder } from './src-js/encoder.js'
 // Decompression types
 
 export { DecompressedTracks } from './src-js/decompressed_tracks.js'
-export { Decoder } from './src-js/decoder.js'
+export { Decoder, TrackMask } from './src-js/decoder.js'
