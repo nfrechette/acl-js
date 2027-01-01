@@ -96,6 +96,29 @@ compressedTracks.dispose() // only required if we actually bound it to a decoder
 decompressedTracks.dispose()
 ```
 
+## Select tracks and components
+
+Pass a `Uint8Array` as the fifth argument to `decompressTracks`.
+Use one byte per output track, in the order of the compressed clip.
+For example, start with a full pose. Then update only the components that move:
+
+```js
+decoder.decompressTracks(compressedTracks, 0, roundingPolicy, decompressedTracks)
+const mask = new Uint8Array(compressedTracks.numTracks)
+mask[0] = ACL.TrackMask.Rotation | ACL.TrackMask.Translation
+mask[1] = ACL.TrackMask.Scale
+decoder.decompressTracks(compressedTracks, sampleTime, roundingPolicy, decompressedTracks, mask)
+```
+
+For QVV tracks, combine `Rotation` (1), `Translation` (2) and `Scale` (4).
+For scalar tracks, use `Float` (1). Use `None` (0) to skip a track or `All` (7) to write all its components.
+The decoder ignores other bits. You can change the mask between calls.
+
+The output indices do not change. Components that you skip keep their values.
+If a masked call must allocate a new output buffer, the decoder sets it to zero first.
+Omit the mask to update all tracks. A sparse mask can avoid work for entire tracks.
+For dense masks, ACL can still interpolate a value before it skips the write.
+
 ## Using with Node.js
 
 This package is an ES module. You cannot load it with `require()`.

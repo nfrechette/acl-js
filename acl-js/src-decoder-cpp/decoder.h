@@ -36,6 +36,9 @@ EMSCRIPTEN_KEEPALIVE
 int decompress_tracks(const unsigned char* compressed_buffer, size_t compressed_buffer_size, float sample_time, int rounding_policy, unsigned char* output_buffer, size_t output_buffer_size);
 
 EMSCRIPTEN_KEEPALIVE
+int decompress_tracks_masked(const unsigned char* compressed_buffer, size_t compressed_buffer_size, float sample_time, int rounding_policy, unsigned char* output_buffer, size_t output_buffer_size, const unsigned char* mask, size_t mask_size);
+
+EMSCRIPTEN_KEEPALIVE
 int decompress_track(const unsigned char* compressed_buffer, size_t compressed_buffer_size, float sample_time, int rounding_policy, int track_index, unsigned char* output_buffer, size_t output_buffer_size);
 
 #if defined(__cplusplus)

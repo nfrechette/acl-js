@@ -1,5 +1,9 @@
 # Significant changes per release
 
+## Unreleased
+
+*  Add an optional mask to `Decoder.decompressTracks` to select scalar tracks and individual QVV components
+
 ## 1.1.0
 
 *  Update ACL to 2.2.0

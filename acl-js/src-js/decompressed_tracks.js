@@ -40,6 +40,7 @@ export class DecompressedTracks {
 
     this._decoder = decoder
     this._mem = null
+    this._mask = null
     this._array = null  // Float32Array
     this._generation = -1
   }
@@ -59,9 +60,10 @@ export class DecompressedTracks {
       return null
     }
 
+    // The first access to the byte array detects heap growth, e.g. for a new mask.
+    const array = this._mem.array
     if (this._generation !== this._mem.generation) {
       // Our memory moved, recreate our float array
-      const array = this._mem.array
       this._array = new Float32Array(array.buffer, array.byteOffset, array.byteLength / 4)
       this._generation = this._mem.generation
     }
@@ -83,9 +85,24 @@ export class DecompressedTracks {
     }
   }
 
+  // Reuse the WASM buffer when the caller changes the mask between frames.
+  _copyMask(mask) {
+    if (!this._mask || this._mask.byteLength < mask.length) {
+      this._decoder.free(this._mask)
+      this._mask = this._decoder.malloc(mask.length)
+    }
+    this._mask.array.set(mask)
+    return this._mask.byteOffset
+  }
+
   ////////////////////////////////////////////////////////////////////////////////
   // Disposes of the WASM memory used by this instance.
   dispose() {
+    if (this._mask) {
+      this._decoder.free(this._mask)
+      this._mask = null
+    }
+
     if (this._mem) {
       this._decoder.free(this._mem)
       this._mem = null
